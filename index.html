@@ -55,7 +55,6 @@
       margin: 0 auto;
     }
 
-    /* Top Status Bar */
     .top-bar {
       display: flex;
       align-items: center;
@@ -83,6 +82,7 @@
       padding: 8px 14px;
       border-radius: 999px;
       cursor: pointer;
+      touch-action: manipulation;
     }
 
     .icon-btn:active {
@@ -90,7 +90,6 @@
       transform: scale(0.97);
     }
 
-    /* Center Timer Display */
     .timer-stage {
       display: flex;
       flex-direction: column;
@@ -149,11 +148,12 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Bottom Settings + Controls */
     .controls-panel {
       display: flex;
       flex-direction: column;
       gap: 12px;
+      position: relative;
+      z-index: 2;
     }
 
     .setup-panel {
@@ -182,6 +182,7 @@
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
+      touch-action: manipulation;
     }
 
     .preset-btn.active {
@@ -198,7 +199,6 @@
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 10px;
-      transition: opacity 0.2s ease;
     }
 
     .stepper {
@@ -237,6 +237,7 @@
       font-weight: 700;
       line-height: 1;
       cursor: pointer;
+      touch-action: manipulation;
     }
 
     .step-btn:active {
@@ -266,6 +267,7 @@
       color: #0f172a;
       background: #ffffff;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      touch-action: manipulation;
     }
 
     .action-btn.secondary {
@@ -285,13 +287,11 @@
 </head>
 <body data-phase="idle">
   <div class="app">
-    <!-- Top Bar -->
     <div class="top-bar">
       <div class="badge" id="wakeBadge">Screen Lock: Auto</div>
       <button class="icon-btn" id="soundToggle" type="button">Sound: ON</button>
     </div>
 
-    <!-- Center Timer -->
     <main class="timer-stage">
       <div class="phase-label" id="phaseLabel">READY</div>
       <div class="time-display" id="timeDisplay">01:00</div>
@@ -302,7 +302,6 @@
       <div class="total-remaining" id="totalRemaining">Total: 23:20</div>
     </main>
 
-    <!-- Bottom Controls -->
     <section class="controls-panel">
       <div class="setup-panel" id="setupPanel">
         <div class="preset-row" role="group" aria-label="Default Timers">
@@ -337,4 +336,429 @@
             </div>
           </div>
           <div class="stepper">
-            <div class="stepper-label
+            <div class="stepper-label">Rest</div>
+            <div class="stepper-row">
+              <button class="step-btn" data-key="rest" data-delta="-5" type="button">&minus;</button>
+              <span class="step-val" id="val-rest">10s</span>
+              <button class="step-btn" data-key="rest" data-delta="5" type="button">+</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="action-btn full" id="startPauseBtn" type="button">START</button>
+        <button class="action-btn secondary" id="skipBtn" type="button" style="display:none;">SKIP</button>
+        <button class="action-btn secondary" id="resetBtn" type="button" style="display:none;">RESET</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const PRESETS = {
+        '60-10-20': { name: '60:10 x 20', prep: 10, work: 60, rest: 10, rounds: 20 },
+        '50-10-16': { name: '50:10 x 16', prep: 10, work: 50, rest: 10, rounds: 16 },
+        '20-10-8':  { name: '20:10 x 8',  prep: 10, work: 20, rest: 10, rounds: 8 }
+      };
+
+      let activePresetId = '60-10-20';
+      const config = { ...PRESETS[activePresetId] };
+
+      let soundEnabled = true;
+      let isRunning = false;
+      let isPaused = false;
+      let phase = 'idle';
+      let currentRound = 1;
+      let phaseDurationMs = 0;
+      let phaseEndMs = 0;
+      let remainingMs = 0;
+      let lastWholeSec = null;
+      let rafId = null;
+
+      let audioCtx = null;
+
+      function unlockAudio() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            audioCtx = new AudioContextClass();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          const buffer = audioCtx.createBuffer(1, 1, 22050);
+          const source = audioCtx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(audioCtx.destination);
+          source.start(0);
+        } catch (_) {}
+      }
+
+      function playTone(freq, durationSec, volume = 0.28, type = 'sine') {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + durationSec + 0.02);
+        } catch (_) {}
+      }
+
+      function playCountdownBeep() {
+        playTone(660, 0.14, 0.25, 'triangle');
+      }
+
+      function playGoBeep() {
+        playTone(987.77, 0.38, 0.36, 'triangle');
+      }
+
+      function playRestBeep() {
+        playTone(523.25, 0.2, 0.3, 'sine');
+        setTimeout(() => playTone(392.0, 0.26, 0.3, 'sine'), 160);
+      }
+
+      function playDoneBeep() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          setTimeout(() => playTone(f, 0.26, 0.3, 'triangle'), idx * 140);
+        });
+      }
+
+      let wakeLock = null;
+      const wakeBadge = document.getElementById('wakeBadge');
+
+      async function requestWakeLock() {
+        if (!('wakeLock' in navigator) || window.isSecureContext === false) {
+          wakeBadge.textContent = 'Wake Lock: N/A';
+          return;
+        }
+        try {
+          if (wakeLock !== null) return;
+          wakeLock = await navigator.wakeLock.request('screen');
+          wakeBadge.textContent = 'Screen Awake: ON';
+          wakeLock.addEventListener('release', () => {
+            wakeLock = null;
+            wakeBadge.textContent = isRunning ? 'Screen Awake: Paused' : 'Screen Lock: Auto';
+          });
+        } catch (_) {
+          wakeBadge.textContent = 'Screen Lock: Auto';
+        }
+      }
+
+      async function releaseWakeLock() {
+        if (wakeLock) {
+          try {
+            await wakeLock.release();
+          } catch (_) {}
+          wakeLock = null;
+        }
+        wakeBadge.textContent = 'Screen Lock: Auto';
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && isRunning && !isPaused) {
+          requestWakeLock();
+        }
+      });
+
+      const bodyEl = document.body;
+      const themeColorMeta = document.getElementById('themeColorMeta');
+      const phaseLabel = document.getElementById('phaseLabel');
+      const timeDisplay = document.getElementById('timeDisplay');
+      const roundInfo = document.getElementById('roundInfo');
+      const progressFill = document.getElementById('progressFill');
+      const totalRemaining = document.getElementById('totalRemaining');
+      const setupPanel = document.getElementById('setupPanel');
+      const startPauseBtn = document.getElementById('startPauseBtn');
+      const skipBtn = document.getElementById('skipBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const soundToggle = document.getElementById('soundToggle');
+      const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+
+      const themeColors = {
+        idle: '#0f172a',
+        prep: '#b45309',
+        work: '#b91c1c',
+        rest: '#047857',
+        done: '#4338ca'
+      };
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.ceil(sec));
+        const mins = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      }
+
+      function computeTotalRemainingSec(currentPhaseSec) {
+        if (phase === 'idle') {
+          return config.prep + (config.rounds * config.work) + Math.max(0, config.rounds - 1) * config.rest;
+        }
+        if (phase === 'done') return 0;
+
+        let total = Math.max(0, currentPhaseSec);
+        if (phase === 'prep') {
+          total += (config.rounds * config.work) + Math.max(0, config.rounds - 1) * config.rest;
+        } else if (phase === 'work') {
+          const roundsLeftAfter = config.rounds - currentRound;
+          total += roundsLeftAfter * (config.work + config.rest);
+        } else if (phase === 'rest') {
+          const roundsLeftAfter = config.rounds - currentRound;
+          total += (roundsLeftAfter * config.work) + Math.max(0, roundsLeftAfter - 1) * config.rest;
+        }
+        return total;
+      }
+
+      function syncStepperValues() {
+        document.getElementById('val-prep').textContent = `${config.prep}s`;
+        document.getElementById('val-rounds').textContent = config.rounds;
+        document.getElementById('val-work').textContent = `${config.work}s`;
+        document.getElementById('val-rest').textContent = `${config.rest}s`;
+      }
+
+      function updatePresetHighlight() {
+        presetButtons.forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.preset === activePresetId);
+        });
+      }
+
+      function applyPreset(presetId) {
+        const preset = PRESETS[presetId];
+        if (!preset) return;
+        activePresetId = presetId;
+        config.prep = preset.prep;
+        config.work = preset.work;
+        config.rest = preset.rest;
+        config.rounds = preset.rounds;
+        syncStepperValues();
+        updatePresetHighlight();
+        if (phase === 'idle' || phase === 'done') {
+          setPhaseUI('idle');
+        }
+      }
+
+      function setPhaseUI(newPhase) {
+        phase = newPhase;
+        bodyEl.setAttribute('data-phase', newPhase);
+        themeColorMeta.setAttribute('content', themeColors[newPhase] || themeColors.idle);
+
+        if (newPhase === 'idle') {
+          const label = PRESETS[activePresetId]?.name || `${config.work}:${config.rest} x ${config.rounds}`;
+          phaseLabel.textContent = 'READY';
+          roundInfo.textContent = `${label} • ${config.prep}s prep`;
+          timeDisplay.textContent = formatTime(config.work);
+          progressFill.style.width = '0%';
+          totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(0))}`;
+        } else if (newPhase === 'prep') {
+          phaseLabel.textContent = 'GET READY';
+          roundInfo.textContent = `Starting Round 1 of ${config.rounds}`;
+          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
+          progressFill.style.width = '0%';
+        } else if (newPhase === 'work') {
+          phaseLabel.textContent = 'WORK';
+          roundInfo.textContent = `Round ${currentRound} of ${config.rounds}`;
+          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
+          progressFill.style.width = '0%';
+        } else if (newPhase === 'rest') {
+          phaseLabel.textContent = 'REST';
+          roundInfo.textContent = `Round ${currentRound} of ${config.rounds} • Next: Work`;
+          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
+          progressFill.style.width = '0%';
+        } else if (newPhase === 'done') {
+          phaseLabel.textContent = 'COMPLETE';
+          roundInfo.textContent = `${config.rounds} Rounds Finished!`;
+          timeDisplay.textContent = '00:00';
+          progressFill.style.width = '100%';
+          totalRemaining.textContent = 'Total: 00:00';
+        }
+      }
+
+      function enterPhase(newPhase, durationSec) {
+        phaseDurationMs = Math.max(0, durationSec * 1000);
+        remainingMs = phaseDurationMs;
+        phaseEndMs = performance.now() + phaseDurationMs;
+        lastWholeSec = durationSec;
+        setPhaseUI(newPhase);
+
+        if (newPhase === 'work') playGoBeep();
+        else if (newPhase === 'rest') playRestBeep();
+        else if (newPhase === 'done') playDoneBeep();
+      }
+
+      function advancePhase() {
+        if (phase === 'prep') {
+          currentRound = 1;
+          enterPhase('work', config.work);
+        } else if (phase === 'work') {
+          if (currentRound >= config.rounds) {
+            finishWorkout();
+          } else if (config.rest > 0) {
+            enterPhase('rest', config.rest);
+          } else {
+            currentRound++;
+            enterPhase('work', config.work);
+          }
+        } else if (phase === 'rest') {
+          currentRound++;
+          enterPhase('work', config.work);
+        }
+      }
+
+      function finishWorkout() {
+        isRunning = false;
+        isPaused = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        releaseWakeLock();
+        enterPhase('done', 0);
+        setupPanel.classList.remove('hidden');
+        startPauseBtn.textContent = 'START AGAIN';
+        startPauseBtn.classList.add('full');
+        skipBtn.style.display = 'none';
+        resetBtn.style.display = 'none';
+      }
+
+      function tick(now) {
+        if (!isRunning || isPaused) return;
+        remainingMs = Math.max(0, phaseEndMs - now);
+        const secLeft = remainingMs / 1000;
+        const wholeSec = Math.ceil(secLeft);
+
+        if (wholeSec !== lastWholeSec) {
+          lastWholeSec = wholeSec;
+          if (wholeSec >= 1 && wholeSec <= 3 && (phase === 'prep' || phase === 'work' || phase === 'rest')) {
+            playCountdownBeep();
+          }
+        }
+
+        timeDisplay.textContent = formatTime(secLeft);
+        const pct = phaseDurationMs > 0 ? ((phaseDurationMs - remainingMs) / phaseDurationMs) * 100 : 100;
+        progressFill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+        totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(secLeft))}`;
+
+        if (remainingMs <= 0) {
+          advancePhase();
+        }
+        if (isRunning && !isPaused) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+
+      function startTimer() {
+        if (!isRunning) {
+          isRunning = true;
+          isPaused = false;
+          currentRound = 1;
+          setupPanel.classList.add('hidden');
+          startPauseBtn.textContent = 'PAUSE';
+          startPauseBtn.classList.remove('full');
+          skipBtn.style.display = 'block';
+          resetBtn.style.display = 'block';
+
+          unlockAudio();
+          requestWakeLock();
+
+          if (config.prep > 0) {
+            enterPhase('prep', config.prep);
+          } else {
+            enterPhase('work', config.work);
+          }
+
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(tick);
+        } else if (isPaused) {
+          isPaused = false;
+          phaseEndMs = performance.now() + remainingMs;
+          startPauseBtn.textContent = 'PAUSE';
+          unlockAudio();
+          requestWakeLock();
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(tick);
+        } else {
+          isPaused = true;
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = null;
+          remainingMs = Math.max(0, phaseEndMs - performance.now());
+          startPauseBtn.textContent = 'RESUME';
+          releaseWakeLock();
+        }
+      }
+
+      function resetTimer() {
+        isRunning = false;
+        isPaused = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        releaseWakeLock();
+        currentRound = 1;
+        setupPanel.classList.remove('hidden');
+        startPauseBtn.textContent = 'START';
+        startPauseBtn.classList.add('full');
+        skipBtn.style.display = 'none';
+        resetBtn.style.display = 'none';
+        setPhaseUI('idle');
+      }
+
+      presetButtons.forEach(btn => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      startPauseBtn.addEventListener('click', startTimer);
+      skipBtn.addEventListener('click', () => {
+        if (!isRunning) return;
+        unlockAudio();
+        advancePhase();
+        if (isPaused) {
+          timeDisplay.textContent = formatTime(remainingMs / 1000);
+          progressFill.style.width = '0%';
+          totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(remainingMs / 1000))}`;
+        }
+      });
+      resetBtn.addEventListener('click', resetTimer);
+
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundToggle.textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+        if (soundEnabled) {
+          unlockAudio();
+          playTone(660, 0.08, 0.18, 'triangle');
+        }
+      });
+
+      document.querySelectorAll('.step-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.key;
+          const delta = Number(btn.dataset.delta);
+          const limits = {
+            prep: [0, 60],
+            work: [5, 180],
+            rest: [0, 120],
+            rounds: [1, 30]
+          };
+          const [min, max] = limits[key];
+          config[key] = Math.min(max, Math.max(min, config[key] + delta));
+          activePresetId = null;
+          syncStepperValues();
+          updatePresetHighlight();
+          if (phase === 'idle' || phase === 'done') {
+            setPhaseUI('idle');
+          }
+        });
+      });
+
+      syncStepperValues();
+      updatePresetHighlight();
+      setPhaseUI('idle');
+    })();
+  </script>
+</body>
+</html>
