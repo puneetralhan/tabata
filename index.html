@@ -5,38 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Tabata" />
+  <meta name="apple-mobile-web-app-title" content="Squash Timer" />
   <meta name="theme-color" content="#0f172a" id="themeColorMeta" />
-  <title>Tabata Timer</title>
+  <title>Squash Tabata Timer</title>
   <style>
     :root {
       --bg-idle: #0f172a;
       --bg-prep: #b45309;
-      --bg-work: #b91c1c;
-      --bg-rest: #047857;
-      --bg-done: #4338ca;
-      --surface: rgba(255, 255, 255, 0.12);
+      --bg-work: #047857;
+      --bg-rest: #b91c1c;
+      --bg-done: #312e81;
+      --surface: rgba(15, 23, 42, 0.38);
       --surface-strong: rgba(255, 255, 255, 0.22);
+      --line: rgba(248, 250, 252, 0.26);
+      --dot: #facc15;
       --text: #f8fafc;
-      --muted: rgba(248, 250, 252, 0.78);
+      --muted: rgba(248, 250, 252, 0.84);
     }
 
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-      -webkit-user-select: none;
-    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
     html, body {
       margin: 0;
       padding: 0;
-      height: 100%;
+      min-height: 100%;
       width: 100%;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background-color: var(--bg-idle);
       color: var(--text);
-      overflow: hidden;
       transition: background-color 0.25s ease;
     }
 
@@ -45,92 +41,147 @@
     body[data-phase="rest"] { background-color: var(--bg-rest); }
     body[data-phase="done"] { background-color: var(--bg-done); }
 
+    button {
+      cursor: pointer;
+      touch-action: manipulation;
+      font-family: inherit;
+      color: inherit;
+    }
+
     .app {
+      position: relative;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      height: 100dvh;
-      padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: max(16px, env(safe-area-inset-top)) 18px max(20px, env(safe-area-inset-bottom));
       max-width: 520px;
       margin: 0 auto;
+      overflow: hidden;
+    }
+
+    /* Proportional WSF Singles Squash Court Floor (6.40m x 9.75m) */
+    .court-bg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 14px 128px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .court-svg {
+      width: 100%;
+      height: 100%;
+      max-width: 480px;
+      max-height: 740px;
+      opacity: 0.24;
+      transition: opacity 0.25s ease;
+    }
+
+    body[data-phase="idle"] .court-svg {
+      opacity: 0.06;
     }
 
     .top-bar {
+      position: relative;
+      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
     }
 
-    .badge {
+    .badge, .icon-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      backdrop-filter: blur(8px);
+      border-radius: 999px;
+      padding: 8px 13px;
       font-size: 0.78rem;
       font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: var(--surface);
-      color: var(--text);
     }
 
-    .icon-btn {
-      border: none;
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.85rem;
-      font-weight: 600;
-      padding: 8px 14px;
+    .squash-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
       border-radius: 999px;
-      cursor: pointer;
-      touch-action: manipulation;
+      background: var(--surface);
+      border: 1px solid var(--line);
     }
 
-    .icon-btn:active {
-      background: var(--surface-strong);
-      transform: scale(0.97);
+    .squash-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dot);
     }
 
     .timer-stage {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
       flex: 1;
-      gap: 8px;
+      padding: 14px 0;
+    }
+
+    body[data-phase="idle"] .timer-stage,
+    body[data-phase="idle"] .controls-panel {
+      background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.78) 0%, rgba(15, 23, 42, 0) 78%);
+      border-radius: 24px;
+    }
+
+    .subtitle {
+      font-size: clamp(2.1rem, 8vw, 3.25rem);
+      font-weight: 900;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--text);
+      margin-bottom: 6px;
+      line-height: 1.05;
     }
 
     .phase-label {
-      font-size: 1.5rem;
-      font-weight: 800;
-      letter-spacing: 0.14em;
+      font-size: 1.35rem;
+      font-weight: 900;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: var(--text);
+      color: var(--muted);
     }
 
     .time-display {
-      font-size: clamp(5.5rem, 26vw, 9.5rem);
+      font-size: clamp(4.8rem, 22vw, 8.4rem);
       font-weight: 800;
       line-height: 1;
       font-variant-numeric: tabular-nums;
-      letter-spacing: -0.03em;
-      margin: 6px 0;
+      margin: 8px 0 6px;
     }
 
     .round-info {
-      font-size: 1.15rem;
-      font-weight: 600;
-      color: var(--muted);
+      font-size: clamp(1.65rem, 6.2vw, 2.45rem);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
     }
 
     .progress-track {
       width: 100%;
       max-width: 340px;
       height: 10px;
-      background: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.22);
       border-radius: 999px;
       overflow: hidden;
-      margin-top: 14px;
+      margin-top: 16px;
     }
 
     .progress-fill {
@@ -142,47 +193,32 @@
     }
 
     .total-remaining {
-      font-size: 0.9rem;
+      font-size: 0.95rem;
       color: var(--muted);
-      margin-top: 8px;
+      margin-top: 10px;
       font-variant-numeric: tabular-nums;
     }
 
     .controls-panel {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      position: relative;
-      z-index: 2;
     }
 
-    .setup-panel {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
+    .setup-panel { display: flex; flex-direction: column; gap: 10px; }
+    .setup-panel.hidden { display: none; }
 
-    .setup-panel.hidden {
-      display: none;
-    }
-
-    .preset-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
+    .preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
     .preset-btn {
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 10px 8px;
+      padding: 10px 6px;
       background: var(--surface);
-      color: var(--text);
       font-size: 0.82rem;
       font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      touch-action: manipulation;
     }
 
     .preset-btn.active {
@@ -191,23 +227,15 @@
       border-color: #ffffff;
     }
 
-    .preset-btn:active {
-      transform: scale(0.97);
-    }
-
-    .settings-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-    }
+    .settings-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 
     .stepper {
       background: var(--surface);
+      border: 1px solid var(--line);
       border-radius: 16px;
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
-      align-items: center;
       gap: 6px;
     }
 
@@ -217,104 +245,99 @@
       text-transform: uppercase;
       letter-spacing: 0.08em;
       color: var(--muted);
+      text-align: center;
     }
 
-    .stepper-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+    .stepper-row { display: flex; align-items: center; justify-content: space-between; }
+
+    .step-btn {
+      width: 38px;
+      height: 38px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--surface-strong);
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    .step-val { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .btn-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+
+    .action-btn {
+      border: 0;
+      border-radius: 18px;
+      padding: 16px;
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #0f172a;
+      background: #ffffff;
       width: 100%;
     }
 
-    .step-btn {
-      width: 36px;
-      height: 36px;
-      border: none;
-      border-radius: 10px;
-      background: var(--surface-strong);
-      color: var(--text);
-      font-size: 1.25rem;
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-
-    .step-btn:active {
-      transform: scale(0.93);
-    }
-
-    .step-val {
-      font-size: 1.1rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .btn-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    .action-btn {
-      border: none;
-      border-radius: 18px;
-      padding: 18px 16px;
-      font-size: 1.1rem;
-      font-weight: 800;
-      letter-spacing: 0.03em;
-      cursor: pointer;
-      color: #0f172a;
-      background: #ffffff;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-      touch-action: manipulation;
-    }
-
     .action-btn.secondary {
-      background: var(--surface-strong);
+      background: var(--surface);
+      border: 1px solid var(--line);
       color: var(--text);
-      box-shadow: none;
     }
 
-    .action-btn:active {
-      transform: scale(0.98);
-    }
-
-    .action-btn.full {
-      grid-column: span 2;
+    #errorBox {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #7f1d1d;
+      color: #fef2f2;
+      font-size: 0.82rem;
+      word-break: break-word;
     }
   </style>
 </head>
-<body data-phase="idle">
+<body data-phase="idle" data-running="false">
   <div class="app">
+    <div class="court-bg" aria-hidden="true">
+      <svg class="court-svg" viewBox="0 0 640 975" preserveAspectRatio="xMidYMid meet">
+        <!-- Court perimeter (6.40m wide x 9.75m long) -->
+        <rect x="6" y="6" width="628" height="963" rx="6" fill="none" stroke="#f8fafc" stroke-width="6" />
+        <!-- Short line (4.26m from back wall -> y = 549) -->
+        <line x1="6" y1="549" x2="634" y2="549" stroke="#f8fafc" stroke-width="6" />
+        <!-- Half-court line (from short line to back wall along center) -->
+        <line x1="320" y1="549" x2="320" y2="969" stroke="#f8fafc" stroke-width="6" />
+        <!-- Left service box (1.60m x 1.60m against left wall behind short line) -->
+        <rect x="6" y="549" width="160" height="160" fill="none" stroke="#f8fafc" stroke-width="6" />
+        <!-- Right service box (1.60m x 1.60m against right wall behind short line) -->
+        <rect x="474" y="549" width="160" height="160" fill="none" stroke="#f8fafc" stroke-width="6" />
+      </svg>
+    </div>
+
     <div class="top-bar">
       <div class="badge" id="wakeBadge">Screen Lock: Auto</div>
+      <div class="squash-dots" aria-hidden="true"><span></span><span></span></div>
       <button class="icon-btn" id="soundToggle" type="button">Sound: ON</button>
     </div>
 
     <main class="timer-stage">
+      <div class="subtitle">SQUASH</div>
       <div class="phase-label" id="phaseLabel">READY</div>
       <div class="time-display" id="timeDisplay">01:00</div>
       <div class="round-info" id="roundInfo">60:10 x 20</div>
-      <div class="progress-track">
-        <div class="progress-fill" id="progressFill"></div>
-      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
       <div class="total-remaining" id="totalRemaining">Total: 23:20</div>
+      <div id="errorBox"></div>
     </main>
 
     <section class="controls-panel">
       <div class="setup-panel" id="setupPanel">
-        <div class="preset-row" role="group" aria-label="Default Timers">
+        <div class="preset-row">
           <button class="preset-btn active" data-preset="60-10-20" type="button">60:10 x 20</button>
           <button class="preset-btn" data-preset="50-10-16" type="button">50:10 x 16</button>
-          <button class="preset-btn" data-preset="20-10-8" type="button">20:10 x 8</button>
+          <button class="preset-btn" data-preset="48-12-16" type="button">48:12 x 16</button>
         </div>
-
-        <div class="settings-grid" id="settingsGrid">
+        <div class="settings-grid">
           <div class="stepper">
-            <div class="stepper-label">Prep / Warn</div>
+            <div class="stepper-label">Warmup / Warn</div>
             <div class="stepper-row">
-              <button class="step-btn" data-key="prep" data-delta="-5" type="button">&minus;</button>
+              <button class="step-btn" data-key="prep" data-delta="-5" type="button">-</button>
               <span class="step-val" id="val-prep">10s</span>
               <button class="step-btn" data-key="prep" data-delta="5" type="button">+</button>
             </div>
@@ -322,7 +345,7 @@
           <div class="stepper">
             <div class="stepper-label">Rounds</div>
             <div class="stepper-row">
-              <button class="step-btn" data-key="rounds" data-delta="-1" type="button">&minus;</button>
+              <button class="step-btn" data-key="rounds" data-delta="-1" type="button">-</button>
               <span class="step-val" id="val-rounds">20</span>
               <button class="step-btn" data-key="rounds" data-delta="1" type="button">+</button>
             </div>
@@ -330,7 +353,7 @@
           <div class="stepper">
             <div class="stepper-label">Work</div>
             <div class="stepper-row">
-              <button class="step-btn" data-key="work" data-delta="-5" type="button">&minus;</button>
+              <button class="step-btn" data-key="work" data-delta="-5" type="button">-</button>
               <span class="step-val" id="val-work">60s</span>
               <button class="step-btn" data-key="work" data-delta="5" type="button">+</button>
             </div>
@@ -338,7 +361,7 @@
           <div class="stepper">
             <div class="stepper-label">Rest</div>
             <div class="stepper-row">
-              <button class="step-btn" data-key="rest" data-delta="-5" type="button">&minus;</button>
+              <button class="step-btn" data-key="rest" data-delta="-5" type="button">-</button>
               <span class="step-val" id="val-rest">10s</span>
               <button class="step-btn" data-key="rest" data-delta="5" type="button">+</button>
             </div>
@@ -347,7 +370,7 @@
       </div>
 
       <div class="btn-row">
-        <button class="action-btn full" id="startPauseBtn" type="button">START</button>
+        <button class="action-btn" id="startPauseBtn" type="button">START</button>
         <button class="action-btn secondary" id="skipBtn" type="button" style="display:none;">SKIP</button>
         <button class="action-btn secondary" id="resetBtn" type="button" style="display:none;">RESET</button>
       </div>
@@ -355,409 +378,324 @@
   </div>
 
   <script>
-    (() => {
-      const PRESETS = {
-        '60-10-20': { name: '60:10 x 20', prep: 10, work: 60, rest: 10, rounds: 20 },
-        '50-10-16': { name: '50:10 x 16', prep: 10, work: 50, rest: 10, rounds: 16 },
-        '20-10-8':  { name: '20:10 x 8',  prep: 10, work: 20, rest: 10, rounds: 8 }
+    window.addEventListener("error", function (ev) {
+      var box = document.getElementById("errorBox");
+      if (box) {
+        box.style.display = "block";
+        box.textContent = "Error: " + (ev.message || "Script error");
+      }
+    });
+
+    (function () {
+      var PRESETS = {
+        "60-10-20": { name: "60:10 x 20", prep: 10, work: 60, rest: 10, rounds: 20 },
+        "50-10-16": { name: "50:10 x 16", prep: 10, work: 50, rest: 10, rounds: 16 },
+        "48-12-16": { name: "48:12 x 16", prep: 10, work: 48, rest: 12, rounds: 16 }
       };
 
-      let activePresetId = '60-10-20';
-      const config = { ...PRESETS[activePresetId] };
+      var activePresetId = "60-10-20";
+      var config = { prep: 10, work: 60, rest: 10, rounds: 20 };
+      var soundEnabled = true;
+      var isRunning = false;
+      var isPaused = false;
+      var phase = "idle";
+      var currentRound = 1;
+      var phaseDurationMs = 0;
+      var phaseEndMs = 0;
+      var remainingMs = 0;
+      var lastWholeSec = null;
+      var timerId = null;
+      var audioCtx = null;
+      var wakeLock = null;
 
-      let soundEnabled = true;
-      let isRunning = false;
-      let isPaused = false;
-      let phase = 'idle';
-      let currentRound = 1;
-      let phaseDurationMs = 0;
-      let phaseEndMs = 0;
-      let remainingMs = 0;
-      let lastWholeSec = null;
-      let rafId = null;
+      var COLORS = {
+        idle: "#0f172a",
+        prep: "#b45309",
+        work: "#047857",
+        rest: "#b91c1c",
+        done: "#312e81"
+      };
 
-      let audioCtx = null;
+      function pad2(n) { return n < 10 ? "0" + n : String(n); }
+      function formatTime(sec) {
+        var s = Math.max(0, Math.ceil(sec));
+        return pad2(Math.floor(s / 60)) + ":" + pad2(s % 60);
+      }
 
       function unlockAudio() {
         try {
-          if (!audioCtx) {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass) return;
-            audioCtx = new AudioContextClass();
-          }
-          if (audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(() => {});
-          }
-          const buffer = audioCtx.createBuffer(1, 1, 22050);
-          const source = audioCtx.createBufferSource();
-          source.buffer = buffer;
-          source.connect(audioCtx.destination);
-          source.start(0);
-        } catch (_) {}
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
+        } catch (e) {}
       }
 
-      function playTone(freq, durationSec, volume = 0.28, type = 'sine') {
+      function beep(freq, dur, type) {
         if (!soundEnabled || !audioCtx) return;
         try {
-          const now = audioCtx.currentTime;
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = type;
+          var now = audioCtx.currentTime;
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = type || "triangle";
           osc.frequency.setValueAtTime(freq, now);
-          gain.gain.setValueAtTime(0.0001, now);
-          gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
           osc.connect(gain);
           gain.connect(audioCtx.destination);
           osc.start(now);
-          osc.stop(now + durationSec + 0.02);
-        } catch (_) {}
+          osc.stop(now + dur + 0.02);
+        } catch (e) {}
       }
 
-      function playCountdownBeep() {
-        playTone(660, 0.14, 0.25, 'triangle');
-      }
-
-      function playGoBeep() {
-        playTone(987.77, 0.38, 0.36, 'triangle');
-      }
-
-      function playRestBeep() {
-        playTone(523.25, 0.2, 0.3, 'sine');
-        setTimeout(() => playTone(392.0, 0.26, 0.3, 'sine'), 160);
-      }
-
-      function playDoneBeep() {
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-          setTimeout(() => playTone(f, 0.26, 0.3, 'triangle'), idx * 140);
-        });
-      }
-
-      let wakeLock = null;
-      const wakeBadge = document.getElementById('wakeBadge');
-
-      async function requestWakeLock() {
-        if (!('wakeLock' in navigator) || window.isSecureContext === false) {
-          wakeBadge.textContent = 'Wake Lock: N/A';
+      function requestWakeLock() {
+        var badge = document.getElementById("wakeBadge");
+        if (!("wakeLock" in navigator) || !window.isSecureContext) {
+          if (badge) badge.textContent = "Wake Lock: N/A";
           return;
         }
-        try {
-          if (wakeLock !== null) return;
-          wakeLock = await navigator.wakeLock.request('screen');
-          wakeBadge.textContent = 'Screen Awake: ON';
-          wakeLock.addEventListener('release', () => {
+        if (wakeLock) return;
+        navigator.wakeLock.request("screen").then(function (lock) {
+          wakeLock = lock;
+          if (badge) badge.textContent = "Screen Awake: ON";
+          lock.addEventListener("release", function () {
             wakeLock = null;
-            wakeBadge.textContent = isRunning ? 'Screen Awake: Paused' : 'Screen Lock: Auto';
+            if (badge) badge.textContent = "Screen Lock: Auto";
           });
-        } catch (_) {
-          wakeBadge.textContent = 'Screen Lock: Auto';
-        }
+        }).catch(function () {});
       }
 
-      async function releaseWakeLock() {
+      function releaseWakeLock() {
         if (wakeLock) {
-          try {
-            await wakeLock.release();
-          } catch (_) {}
+          wakeLock.release().catch(function () {});
           wakeLock = null;
         }
-        wakeBadge.textContent = 'Screen Lock: Auto';
+        var badge = document.getElementById("wakeBadge");
+        if (badge) badge.textContent = "Screen Lock: Auto";
       }
 
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && isRunning && !isPaused) {
-          requestWakeLock();
+      function totalRemainingSec(curSec) {
+        if (phase === "idle") {
+          return config.prep + config.rounds * config.work + Math.max(0, config.rounds - 1) * config.rest;
         }
-      });
-
-      const bodyEl = document.body;
-      const themeColorMeta = document.getElementById('themeColorMeta');
-      const phaseLabel = document.getElementById('phaseLabel');
-      const timeDisplay = document.getElementById('timeDisplay');
-      const roundInfo = document.getElementById('roundInfo');
-      const progressFill = document.getElementById('progressFill');
-      const totalRemaining = document.getElementById('totalRemaining');
-      const setupPanel = document.getElementById('setupPanel');
-      const startPauseBtn = document.getElementById('startPauseBtn');
-      const skipBtn = document.getElementById('skipBtn');
-      const resetBtn = document.getElementById('resetBtn');
-      const soundToggle = document.getElementById('soundToggle');
-      const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
-
-      const themeColors = {
-        idle: '#0f172a',
-        prep: '#b45309',
-        work: '#b91c1c',
-        rest: '#047857',
-        done: '#4338ca'
-      };
-
-      function formatTime(sec) {
-        const s = Math.max(0, Math.ceil(sec));
-        const mins = Math.floor(s / 60);
-        const rem = s % 60;
-        return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-      }
-
-      function computeTotalRemainingSec(currentPhaseSec) {
-        if (phase === 'idle') {
-          return config.prep + (config.rounds * config.work) + Math.max(0, config.rounds - 1) * config.rest;
-        }
-        if (phase === 'done') return 0;
-
-        let total = Math.max(0, currentPhaseSec);
-        if (phase === 'prep') {
-          total += (config.rounds * config.work) + Math.max(0, config.rounds - 1) * config.rest;
-        } else if (phase === 'work') {
-          const roundsLeftAfter = config.rounds - currentRound;
-          total += roundsLeftAfter * (config.work + config.rest);
-        } else if (phase === 'rest') {
-          const roundsLeftAfter = config.rounds - currentRound;
-          total += (roundsLeftAfter * config.work) + Math.max(0, roundsLeftAfter - 1) * config.rest;
+        if (phase === "done") return 0;
+        var total = Math.max(0, curSec);
+        if (phase === "prep") {
+          total += config.rounds * config.work + Math.max(0, config.rounds - 1) * config.rest;
+        } else if (phase === "work") {
+          var left = config.rounds - currentRound;
+          total += left * (config.work + config.rest);
+        } else if (phase === "rest") {
+          var leftRest = config.rounds - currentRound;
+          total += leftRest * config.work + Math.max(0, leftRest - 1) * config.rest;
         }
         return total;
       }
 
-      function syncStepperValues() {
-        document.getElementById('val-prep').textContent = `${config.prep}s`;
-        document.getElementById('val-rounds').textContent = config.rounds;
-        document.getElementById('val-work').textContent = `${config.work}s`;
-        document.getElementById('val-rest').textContent = `${config.rest}s`;
-      }
+      function syncUI() {
+        document.getElementById("val-prep").textContent = config.prep + "s";
+        document.getElementById("val-rounds").textContent = String(config.rounds);
+        document.getElementById("val-work").textContent = config.work + "s";
+        document.getElementById("val-rest").textContent = config.rest + "s";
 
-      function updatePresetHighlight() {
-        presetButtons.forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.preset === activePresetId);
-        });
-      }
+        var btns = document.querySelectorAll(".preset-btn");
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].classList.toggle("active", btns[i].getAttribute("data-preset") === activePresetId);
+        }
 
-      function applyPreset(presetId) {
-        const preset = PRESETS[presetId];
-        if (!preset) return;
-        activePresetId = presetId;
-        config.prep = preset.prep;
-        config.work = preset.work;
-        config.rest = preset.rest;
-        config.rounds = preset.rounds;
-        syncStepperValues();
-        updatePresetHighlight();
-        if (phase === 'idle' || phase === 'done') {
-          setPhaseUI('idle');
+        document.body.setAttribute("data-phase", phase);
+        document.body.setAttribute("data-running", isRunning ? "true" : "false");
+        var meta = document.getElementById("themeColorMeta");
+        if (meta) meta.setAttribute("content", COLORS[phase] || COLORS.idle);
+
+        var phaseEl = document.getElementById("phaseLabel");
+        var timeEl = document.getElementById("timeDisplay");
+        var roundEl = document.getElementById("roundInfo");
+        var barEl = document.getElementById("progressFill");
+        var totalEl = document.getElementById("totalRemaining");
+
+        if (phase === "idle") {
+          var label = (activePresetId && PRESETS[activePresetId])
+            ? PRESETS[activePresetId].name
+            : (config.work + ":" + config.rest + " x " + config.rounds);
+          phaseEl.textContent = "READY";
+          roundEl.textContent = label + " | " + config.prep + "s warmup";
+          timeEl.textContent = formatTime(config.work);
+          barEl.style.width = "0%";
+          totalEl.textContent = "Total: " + formatTime(totalRemainingSec(0));
+        } else if (phase === "done") {
+          phaseEl.textContent = "COMPLETE";
+          roundEl.textContent = config.rounds + " Rounds Finished";
+          timeEl.textContent = "00:00";
+          barEl.style.width = "100%";
+          totalEl.textContent = "Total: 00:00";
+        } else {
+          var secLeft = remainingMs / 1000;
+          phaseEl.textContent = phase === "prep" ? "WARMUP" : (phase === "work" ? "WORK" : "REST");
+          roundEl.textContent = phase === "prep"
+            ? ("Starting Round 1 of " + config.rounds)
+            : ("Round " + currentRound + " of " + config.rounds);
+          timeEl.textContent = formatTime(secLeft);
+          var pct = phaseDurationMs > 0 ? ((phaseDurationMs - remainingMs) / phaseDurationMs) * 100 : 0;
+          barEl.style.width = Math.min(100, Math.max(0, pct)) + "%";
+          totalEl.textContent = "Total: " + formatTime(totalRemainingSec(secLeft));
         }
       }
 
-      function setPhaseUI(newPhase) {
-        phase = newPhase;
-        bodyEl.setAttribute('data-phase', newPhase);
-        themeColorMeta.setAttribute('content', themeColors[newPhase] || themeColors.idle);
-
-        if (newPhase === 'idle') {
-          const label = PRESETS[activePresetId]?.name || `${config.work}:${config.rest} x ${config.rounds}`;
-          phaseLabel.textContent = 'READY';
-          roundInfo.textContent = `${label} • ${config.prep}s prep`;
-          timeDisplay.textContent = formatTime(config.work);
-          progressFill.style.width = '0%';
-          totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(0))}`;
-        } else if (newPhase === 'prep') {
-          phaseLabel.textContent = 'GET READY';
-          roundInfo.textContent = `Starting Round 1 of ${config.rounds}`;
-          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
-          progressFill.style.width = '0%';
-        } else if (newPhase === 'work') {
-          phaseLabel.textContent = 'WORK';
-          roundInfo.textContent = `Round ${currentRound} of ${config.rounds}`;
-          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
-          progressFill.style.width = '0%';
-        } else if (newPhase === 'rest') {
-          phaseLabel.textContent = 'REST';
-          roundInfo.textContent = `Round ${currentRound} of ${config.rounds} • Next: Work`;
-          timeDisplay.textContent = formatTime(phaseDurationMs / 1000);
-          progressFill.style.width = '0%';
-        } else if (newPhase === 'done') {
-          phaseLabel.textContent = 'COMPLETE';
-          roundInfo.textContent = `${config.rounds} Rounds Finished!`;
-          timeDisplay.textContent = '00:00';
-          progressFill.style.width = '100%';
-          totalRemaining.textContent = 'Total: 00:00';
-        }
-      }
-
-      function enterPhase(newPhase, durationSec) {
-        phaseDurationMs = Math.max(0, durationSec * 1000);
+      function enterPhase(nextPhase, sec) {
+        phase = nextPhase;
+        phaseDurationMs = Math.max(0, sec * 1000);
         remainingMs = phaseDurationMs;
-        phaseEndMs = performance.now() + phaseDurationMs;
-        lastWholeSec = durationSec;
-        setPhaseUI(newPhase);
-
-        if (newPhase === 'work') playGoBeep();
-        else if (newPhase === 'rest') playRestBeep();
-        else if (newPhase === 'done') playDoneBeep();
+        phaseEndMs = Date.now() + phaseDurationMs;
+        lastWholeSec = sec;
+        syncUI();
+        if (nextPhase === "work") beep(988, 0.35, "triangle");
+        else if (nextPhase === "rest") beep(440, 0.28, "sine");
+        else if (nextPhase === "done") beep(1046, 0.45, "triangle");
       }
 
-      function advancePhase() {
-        if (phase === 'prep') {
-          currentRound = 1;
-          enterPhase('work', config.work);
-        } else if (phase === 'work') {
-          if (currentRound >= config.rounds) {
-            finishWorkout();
-          } else if (config.rest > 0) {
-            enterPhase('rest', config.rest);
-          } else {
-            currentRound++;
-            enterPhase('work', config.work);
-          }
-        } else if (phase === 'rest') {
-          currentRound++;
-          enterPhase('work', config.work);
+      function stopLoop() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
         }
       }
 
       function finishWorkout() {
+        stopLoop();
         isRunning = false;
         isPaused = false;
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
         releaseWakeLock();
-        enterPhase('done', 0);
-        setupPanel.classList.remove('hidden');
-        startPauseBtn.textContent = 'START AGAIN';
-        startPauseBtn.classList.add('full');
-        skipBtn.style.display = 'none';
-        resetBtn.style.display = 'none';
+        enterPhase("done", 0);
+        document.getElementById("setupPanel").classList.remove("hidden");
+        var startBtn = document.getElementById("startPauseBtn");
+        startBtn.textContent = "START AGAIN";
+        document.getElementById("skipBtn").style.display = "none";
+        document.getElementById("resetBtn").style.display = "none";
       }
 
-      function tick(now) {
-        if (!isRunning || isPaused) return;
-        remainingMs = Math.max(0, phaseEndMs - now);
-        const secLeft = remainingMs / 1000;
-        const wholeSec = Math.ceil(secLeft);
+      function advancePhase() {
+        if (phase === "prep") {
+          currentRound = 1;
+          enterPhase("work", config.work);
+        } else if (phase === "work") {
+          if (currentRound >= config.rounds) finishWorkout();
+          else if (config.rest > 0) enterPhase("rest", config.rest);
+          else { currentRound++; enterPhase("work", config.work); }
+        } else if (phase === "rest") {
+          currentRound++;
+          enterPhase("work", config.work);
+        }
+      }
 
-        if (wholeSec !== lastWholeSec) {
-          lastWholeSec = wholeSec;
-          if (wholeSec >= 1 && wholeSec <= 3 && (phase === 'prep' || phase === 'work' || phase === 'rest')) {
-            playCountdownBeep();
+      function startLoop() {
+        stopLoop();
+        timerId = setInterval(function () {
+          if (!isRunning || isPaused) return;
+          remainingMs = Math.max(0, phaseEndMs - Date.now());
+          var wholeSec = Math.ceil(remainingMs / 1000);
+          if (wholeSec !== lastWholeSec) {
+            lastWholeSec = wholeSec;
+            if (wholeSec >= 1 && wholeSec <= 3) beep(660, 0.14, "triangle");
           }
-        }
-
-        timeDisplay.textContent = formatTime(secLeft);
-        const pct = phaseDurationMs > 0 ? ((phaseDurationMs - remainingMs) / phaseDurationMs) * 100 : 100;
-        progressFill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-        totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(secLeft))}`;
-
-        if (remainingMs <= 0) {
-          advancePhase();
-        }
-        if (isRunning && !isPaused) {
-          rafId = requestAnimationFrame(tick);
-        }
+          if (remainingMs <= 0) {
+            advancePhase();
+          } else {
+            syncUI();
+          }
+        }, 100);
       }
 
-      function startTimer() {
+      function toggleStartPause() {
+        var startBtn = document.getElementById("startPauseBtn");
+        unlockAudio();
+
         if (!isRunning) {
           isRunning = true;
           isPaused = false;
           currentRound = 1;
-          setupPanel.classList.add('hidden');
-          startPauseBtn.textContent = 'PAUSE';
-          startPauseBtn.classList.remove('full');
-          skipBtn.style.display = 'block';
-          resetBtn.style.display = 'block';
-
-          unlockAudio();
           requestWakeLock();
-
-          if (config.prep > 0) {
-            enterPhase('prep', config.prep);
-          } else {
-            enterPhase('work', config.work);
-          }
-
-          if (rafId) cancelAnimationFrame(rafId);
-          rafId = requestAnimationFrame(tick);
+          document.getElementById("setupPanel").classList.add("hidden");
+          startBtn.textContent = "PAUSE";
+          document.getElementById("skipBtn").style.display = "block";
+          document.getElementById("resetBtn").style.display = "block";
+          enterPhase(config.prep > 0 ? "prep" : "work", config.prep > 0 ? config.prep : config.work);
+          startLoop();
         } else if (isPaused) {
           isPaused = false;
-          phaseEndMs = performance.now() + remainingMs;
-          startPauseBtn.textContent = 'PAUSE';
-          unlockAudio();
+          phaseEndMs = Date.now() + remainingMs;
+          startBtn.textContent = "PAUSE";
           requestWakeLock();
-          if (rafId) cancelAnimationFrame(rafId);
-          rafId = requestAnimationFrame(tick);
+          startLoop();
         } else {
           isPaused = true;
-          if (rafId) cancelAnimationFrame(rafId);
-          rafId = null;
-          remainingMs = Math.max(0, phaseEndMs - performance.now());
-          startPauseBtn.textContent = 'RESUME';
+          stopLoop();
+          remainingMs = Math.max(0, phaseEndMs - Date.now());
+          startBtn.textContent = "RESUME";
           releaseWakeLock();
         }
       }
 
-      function resetTimer() {
+      function resetWorkout() {
+        stopLoop();
         isRunning = false;
         isPaused = false;
-        if (rafId) cancelAnimationFrame(rafId);
-        rafId = null;
-        releaseWakeLock();
         currentRound = 1;
-        setupPanel.classList.remove('hidden');
-        startPauseBtn.textContent = 'START';
-        startPauseBtn.classList.add('full');
-        skipBtn.style.display = 'none';
-        resetBtn.style.display = 'none';
-        setPhaseUI('idle');
+        phase = "idle";
+        releaseWakeLock();
+        document.getElementById("setupPanel").classList.remove("hidden");
+        var startBtn = document.getElementById("startPauseBtn");
+        startBtn.textContent = "START";
+        document.getElementById("skipBtn").style.display = "none";
+        document.getElementById("resetBtn").style.display = "none";
+        syncUI();
       }
 
-      presetButtons.forEach(btn => {
-        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
-      });
-
-      startPauseBtn.addEventListener('click', startTimer);
-      skipBtn.addEventListener('click', () => {
+      document.getElementById("startPauseBtn").addEventListener("click", toggleStartPause);
+      document.getElementById("resetBtn").addEventListener("click", resetWorkout);
+      document.getElementById("skipBtn").addEventListener("click", function () {
         if (!isRunning) return;
         unlockAudio();
         advancePhase();
-        if (isPaused) {
-          timeDisplay.textContent = formatTime(remainingMs / 1000);
-          progressFill.style.width = '0%';
-          totalRemaining.textContent = `Total: ${formatTime(computeTotalRemainingSec(remainingMs / 1000))}`;
-        }
       });
-      resetBtn.addEventListener('click', resetTimer);
-
-      soundToggle.addEventListener('click', () => {
+      document.getElementById("soundToggle").addEventListener("click", function () {
         soundEnabled = !soundEnabled;
-        soundToggle.textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
-        if (soundEnabled) {
-          unlockAudio();
-          playTone(660, 0.08, 0.18, 'triangle');
-        }
+        this.textContent = "Sound: " + (soundEnabled ? "ON" : "OFF");
+        if (soundEnabled) { unlockAudio(); beep(660, 0.1, "triangle"); }
       });
 
-      document.querySelectorAll('.step-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const key = btn.dataset.key;
-          const delta = Number(btn.dataset.delta);
-          const limits = {
-            prep: [0, 60],
-            work: [5, 180],
-            rest: [0, 120],
-            rounds: [1, 30]
-          };
-          const [min, max] = limits[key];
-          config[key] = Math.min(max, Math.max(min, config[key] + delta));
-          activePresetId = null;
-          syncStepperValues();
-          updatePresetHighlight();
-          if (phase === 'idle' || phase === 'done') {
-            setPhaseUI('idle');
-          }
+      var presetBtns = document.querySelectorAll(".preset-btn");
+      for (var i = 0; i < presetBtns.length; i++) {
+        presetBtns[i].addEventListener("click", function () {
+          var id = this.getAttribute("data-preset");
+          var p = PRESETS[id];
+          if (!p) return;
+          activePresetId = id;
+          config.prep = p.prep;
+          config.work = p.work;
+          config.rest = p.rest;
+          config.rounds = p.rounds;
+          if (phase === "idle" || phase === "done") phase = "idle";
+          syncUI();
         });
-      });
+      }
 
-      syncStepperValues();
-      updatePresetHighlight();
-      setPhaseUI('idle');
+      var stepBtns = document.querySelectorAll(".step-btn");
+      var limits = { prep: [0, 60], work: [5, 180], rest: [0, 120], rounds: [1, 30] };
+      for (var j = 0; j < stepBtns.length; j++) {
+        stepBtns[j].addEventListener("click", function () {
+          var key = this.getAttribute("data-key");
+          var delta = Number(this.getAttribute("data-delta"));
+          var range = limits[key];
+          if (!range) return;
+          config[key] = Math.min(range[1], Math.max(range[0], config[key] + delta));
+          activePresetId = null;
+          if (phase === "idle" || phase === "done") phase = "idle";
+          syncUI();
+        });
+      }
+
+      syncUI();
     })();
   </script>
 </body>
