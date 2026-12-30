@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tabata" />
+  <meta name="theme-color" content="#0f172a" id="themeColorMeta" />
+  <title>Tabata Timer</title>
+  <style>
+    :root {
+      --bg-idle: #0f172a;
+      --bg-prep: #b45309;
+      --bg-work: #b91c1c;
+      --bg-rest: #047857;
+      --bg-done: #4338ca;
+      --surface: rgba(255, 255, 255, 0.12);
+      --surface-strong: rgba(255, 255, 255, 0.22);
+      --text: #f8fafc;
+      --muted: rgba(248, 250, 252, 0.78);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-idle);
+      color: var(--text);
+      overflow: hidden;
+      transition: background-color 0.25s ease;
+    }
+
+    body[data-phase="prep"] { background-color: var(--bg-prep); }
+    body[data-phase="work"] { background-color: var(--bg-work); }
+    body[data-phase="rest"] { background-color: var(--bg-rest); }
+    body[data-phase="done"] { background-color: var(--bg-done); }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100dvh;
+      padding: max(18px, env(safe-area-inset-top)) 20px max(22px, env(safe-area-inset-bottom));
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    /* Top Status Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .icon-btn {
+      border: none;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .icon-btn:active {
+      background: var(--surface-strong);
+      transform: scale(0.97);
+    }
+
+    /* Center Timer Display */
+    .timer-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      flex: 1;
+      gap: 8px;
+    }
+
+    .phase-label {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .time-display {
+      font-size: clamp(5.5rem, 26vw, 9.5rem);
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.03em;
+      margin: 6px 0;
+    }
+
+    .round-info {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .progress-track {
+      width: 100%;
+      max-width: 340px;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffffff;
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    .total-remaining {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Bottom Settings + Controls */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .setup-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .setup-panel.hidden {
+      display: none;
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .preset-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 10px 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .preset-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      border-color: #ffffff;
+    }
+
+    .preset-btn:active {
+      transform: scale(0.97);
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      transition: opacity 0.2s ease;
+    }
+
+    .stepper {
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stepper-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .stepper-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .step-btn {
+      width: 36px;
+      height: 36px;
+      border: none;
+      border-radius: 10px;
+      background: var(--surface-strong);
+      color: var(--text);
+      font-size: 1.25rem;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .step-btn:active {
+      transform: scale(0.93);
+    }
+
+    .step-val {
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .action-btn {
+      border: none;
+      border-radius: 18px;
+      padding: 18px 16px;
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      color: #0f172a;
+      background: #ffffff;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    }
+
+    .action-btn.secondary {
+      background: var(--surface-strong);
+      color: var(--text);
+      box-shadow: none;
+    }
+
+    .action-btn:active {
+      transform: scale(0.98);
+    }
+
+    .action-btn.full {
+      grid-column: span 2;
+    }
+  </style>
+</head>
+<body data-phase="idle">
+  <div class="app">
+    <!-- Top Bar -->
+    <div class="top-bar">
+      <div class="badge" id="wakeBadge">Screen Lock: Auto</div>
+      <button class="icon-btn" id="soundToggle" type="button">Sound: ON</button>
+    </div>
+
+    <!-- Center Timer -->
+    <main class="timer-stage">
+      <div class="phase-label" id="phaseLabel">READY</div>
+      <div class="time-display" id="timeDisplay">01:00</div>
+      <div class="round-info" id="roundInfo">60:10 x 20</div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="total-remaining" id="totalRemaining">Total: 23:20</div>
+    </main>
+
+    <!-- Bottom Controls -->
+    <section class="controls-panel">
+      <div class="setup-panel" id="setupPanel">
+        <div class="preset-row" role="group" aria-label="Default Timers">
+          <button class="preset-btn active" data-preset="60-10-20" type="button">60:10 x 20</button>
+          <button class="preset-btn" data-preset="50-10-16" type="button">50:10 x 16</button>
+          <button class="preset-btn" data-preset="20-10-8" type="button">20:10 x 8</button>
+        </div>
+
+        <div class="settings-grid" id="settingsGrid">
+          <div class="stepper">
+            <div class="stepper-label">Prep / Warn</div>
+            <div class="stepper-row">
+              <button class="step-btn" data-key="prep" data-delta="-5" type="button">&minus;</button>
+              <span class="step-val" id="val-prep">10s</span>
+              <button class="step-btn" data-key="prep" data-delta="5" type="button">+</button>
+            </div>
+          </div>
+          <div class="stepper">
+            <div class="stepper-label">Rounds</div>
+            <div class="stepper-row">
+              <button class="step-btn" data-key="rounds" data-delta="-1" type="button">&minus;</button>
+              <span class="step-val" id="val-rounds">20</span>
+              <button class="step-btn" data-key="rounds" data-delta="1" type="button">+</button>
+            </div>
+          </div>
+          <div class="stepper">
+            <div class="stepper-label">Work</div>
+            <div class="stepper-row">
+              <button class="step-btn" data-key="work" data-delta="-5" type="button">&minus;</button>
+              <span class="step-val" id="val-work">60s</span>
+              <button class="step-btn" data-key="work" data-delta="5" type="button">+</button>
+            </div>
+          </div>
+          <div class="stepper">
+            <div class="stepper-label
